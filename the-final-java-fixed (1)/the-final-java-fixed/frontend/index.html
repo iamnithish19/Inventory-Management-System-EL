@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login — StockWise IMS</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <style>
+        .demo-accounts {
+            background: var(--bg-elevated);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 1rem 1.25rem;
+            margin-top: 1.25rem;
+        }
+        .demo-accounts h4 {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: var(--text-muted);
+            margin-bottom: 0.6rem;
+        }
+        .demo-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 0.4rem;
+        }
+        .demo-btn {
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            padding: 0.4rem 0.5rem;
+            font-size: 0.75rem;
+            cursor: pointer;
+            color: var(--text-secondary);
+            font-family: var(--font-main);
+            text-align: left;
+            transition: all 0.15s;
+        }
+        .demo-btn:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+        .demo-btn strong {
+            display: block;
+            color: var(--text-primary);
+            font-size: 0.8rem;
+        }
+    </style>
+</head>
+<body>
+<div class="auth-page">
+    <div class="auth-card">
+        <div class="auth-logo">
+            <div class="auth-logo-icon">S</div>
+            <div>
+                <div class="auth-logo-text">StockWise IMS</div>
+                <div class="auth-logo-sub">Inventory Management</div>
+            </div>
+        </div>
+
+        <h1 class="auth-heading">Welcome back</h1>
+        <p class="auth-subtext">Sign in to your account to continue</p>
+
+        <form id="loginForm">
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" placeholder="Enter your username" autocomplete="username" required>
+            </div>
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" placeholder="Enter your password" autocomplete="current-password" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-full btn-lg" id="loginBtn">
+                Sign In
+            </button>
+        </form>
+
+        <div class="auth-divider"><span>or</span></div>
+        <p style="text-align:center;font-size:0.875rem;">
+            Don't have an account? <a href="pages/register.html">Create one</a>
+        </p>
+
+        <div class="demo-accounts">
+            <h4>🔑 Demo Accounts (click to fill)</h4>
+            <div class="demo-grid">
+                <button class="demo-btn" onclick="fillDemo('owner','owner123')">
+                    <strong>owner</strong>owner123 · Owner
+                </button>
+                <button class="demo-btn" onclick="fillDemo('admin','admin123')">
+                    <strong>admin</strong>admin123 · Admin
+                </button>
+                <button class="demo-btn" onclick="fillDemo('shopkeeper','shop123')">
+                    <strong>shopkeeper</strong>shop123 · Shopkeeper
+                </button>
+                <button class="demo-btn" onclick="fillDemo('customer','cust123')">
+                    <strong>customer</strong>cust123 · Customer
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+    // Redirect if already logged in
+    if (isLoggedIn()) window.location.href = 'pages/dashboard.html';
+
+    function fillDemo(user, pass) {
+        document.getElementById('username').value = user;
+        document.getElementById('password').value = pass;
+    }
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('loginBtn');
+        btn.classList.add('btn-loading');
+        btn.disabled = true;
+
+        try {
+            const data = await apiRequest('/auth/login', 'POST', {
+                username: document.getElementById('username').value.trim(),
+                password: document.getElementById('password').value
+            });
+            setSession(data);
+            showToast('Logged in successfully!', 'success');
+            setTimeout(() => window.location.href = 'pages/dashboard.html', 500);
+        } catch (err) {
+            showToast(err.message, 'error');
+            btn.classList.remove('btn-loading');
+            btn.disabled = false;
+        }
+    });
+</script>
+</body>
+</html>

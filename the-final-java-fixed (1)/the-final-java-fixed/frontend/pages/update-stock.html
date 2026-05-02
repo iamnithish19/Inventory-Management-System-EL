@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Update Stock — StockWise IMS</title>
+    <link rel="stylesheet" href="../css/styles.css">
+    <style>
+        .stock-row td { vertical-align: middle; }
+        .stock-input { width: 90px; margin: 0; text-align: center; padding: .4rem .6rem; }
+        .inline-update { display: flex; gap: .4rem; align-items: center; }
+        .stock-badge { font-family: var(--font-mono); font-weight: 700; font-size: .9rem; }
+    </style>
+</head>
+<body>
+<div class="app-layout">
+    <main class="main-content">
+        <div class="page-header">
+            <div class="page-header-left">
+                <div class="page-title">Update Stock</div>
+                <div class="page-subtitle">Adjust stock levels for existing products</div>
+            </div>
+        </div>
+        <div class="page-body">
+            <div class="search-bar">
+                <input type="text" id="searchInput" placeholder="Search products…" style="max-width:280px">
+            </div>
+            <div class="table-wrap" id="tableContainer">
+                <div class="spinner"></div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+requireAuth(['OWNER', 'ADMIN', 'SHOPKEEPER']);
+buildSidebar('update-stock');
+
+let products = [];
+
+function stockClass(s) { return s === 0 ? 'error' : s <= 10 ? 'warning' : 'success'; }
+
+async function loadProducts() {
+    try {
+        products = await apiRequest('/products');
+        renderTable(products);
+    } catch(err) {
+        showToast('Failed to load products', 'error');
+    }
+}
+
+function renderTable(prods) {
+    const container = document.getElementById('tableContainer');
+    if (!prods.length) {
+        container.innerHTML = `<div class="empty-state"><div class="icon">📦</div><h3>No products found</h3></div>`;
+        return;
+    }
+    container.innerHTML = `<table>
+        <thead><tr><th>#</th><th>Product</th><th>Category</th><th>Current Stock</th><th>Set New Stock</th></tr></thead>
+        <tbody>${prods.map(p => `<tr class="stock-row" data-id="${p.id}">
+            <td style="color:var(--text-muted);font-family:var(--font-mono)">${p.id}</td>
+            <td style="font-weight:600">${p.name}</td>
+            <td><span class="badge badge-success">${p.category}</span></td>
+            <td>
+                <span class="stock-badge" style="color:var(--${stockClass(p.stock)})" id="stock-display-${p.id}">${p.stock}</span>
+                <span style="color:var(--text-muted);font-size:.75rem"> units</span>
+            </td>
+            <td>
+                <div class="inline-update">
+                    <input type="number" class="stock-input" id="stock-input-${p.id}" value="${p.stock}" min="0" step="1">
+                    <button class="btn btn-success btn-sm" onclick="updateStock(${p.id})">Update</button>
+                </div>
+            </td>
+        </tr>`).join('')}</tbody>
+    </table>`;
+}
+
+async function updateStock(id) {
+    const input = document.getElementById(`stock-input-${id}`);
+    const newStock = parseInt(input.value);
+    if (isNaN(newStock) || newStock < 0) {
+        showToast('Please enter a valid stock value', 'error');
+        return;
+    }
+    try {
+        const updated = await apiRequest(`/products/${id}/stock`, 'PATCH', { stock: newStock });
+        document.getElementById(`stock-display-${id}`).textContent = updated.stock;
+        showToast(`Stock updated to ${updated.stock}`, 'success');
+        // refresh full list
+        const idx = products.findIndex(p => p.id === id);
+        if (idx > -1) products[idx].stock = updated.stock;
+    } catch(err) {
+        showToast(err.message, 'error');
+    }
+}
+
+document.getElementById('searchInput').addEventListener('input', (e) => {
+    const q = e.target.value.toLowerCase();
+    renderTable(products.filter(p => p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q)));
+});
+
+loadProducts();
+</script>
+</body>
+</html>

@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register — StockWise IMS</title>
+    <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+<div class="auth-page">
+    <div class="auth-card">
+        <a href="../index.html" class="auth-logo">
+            <div class="auth-logo-icon">S</div>
+            <div>
+                <div class="auth-logo-text">StockWise IMS</div>
+                <div class="auth-logo-sub">Inventory Management</div>
+            </div>
+        </a>
+
+        <h1 class="auth-heading">Create account</h1>
+        <p class="auth-subtext">Register to access the system</p>
+
+        <form id="registerForm">
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input type="text" id="username" placeholder="Choose a username" required minlength="3">
+                <span class="field-error" id="err-username"></span>
+            </div>
+            <div class="form-group">
+                <label for="email">Email</label>
+                <input type="email" id="email" placeholder="your@email.com" required>
+                <span class="field-error" id="err-email"></span>
+            </div>
+            <div class="form-group">
+                <label for="password">Password</label>
+                <input type="password" id="password" placeholder="Min. 6 characters" required minlength="6">
+            </div>
+            <div class="form-group">
+                <label for="role">Role</label>
+                <select id="role" required>
+                    <option value="" disabled selected>Select your role</option>
+                    <option value="OWNER">Owner</option>
+                    <option value="ADMIN">Admin</option>
+                    <option value="SHOPKEEPER">Shopkeeper</option>
+                    <option value="CUSTOMER">Customer</option>
+                </select>
+                <span class="field-error" id="err-role"></span>
+            </div>
+
+            <div id="roleInfo" style="display:none;background:var(--bg-elevated);border:1px solid var(--border);border-radius:var(--radius);padding:.75rem 1rem;margin-bottom:1rem;font-size:.8rem;color:var(--text-secondary);"></div>
+
+            <button type="submit" class="btn btn-primary btn-full btn-lg" id="registerBtn">
+                Create Account
+            </button>
+        </form>
+
+        <div class="auth-divider"><span>or</span></div>
+        <p style="text-align:center;font-size:0.875rem;">
+            Already have an account? <a href="../index.html">Sign in</a>
+        </p>
+    </div>
+</div>
+
+<script src="../js/api.js"></script>
+<script>
+    if (isLoggedIn()) window.location.href = 'dashboard.html';
+
+    const roleDescriptions = {
+        OWNER: '👑 Full access — manage products, view all reports, delete items.',
+        ADMIN: '⚙️ Manage products and view all purchase history.',
+        SHOPKEEPER: '🏪 Update stock levels for existing products.',
+        CUSTOMER: '🛒 Browse products and make purchases.'
+    };
+
+    document.getElementById('role').addEventListener('change', (e) => {
+        const info = document.getElementById('roleInfo');
+        if (e.target.value) {
+            info.style.display = 'block';
+            info.textContent = roleDescriptions[e.target.value];
+        } else {
+            info.style.display = 'none';
+        }
+    });
+
+    document.getElementById('registerForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('registerBtn');
+        btn.classList.add('btn-loading');
+        btn.disabled = true;
+
+        ['username','email','role'].forEach(f => document.getElementById(`err-${f}`).textContent = '');
+
+        try {
+            await apiRequest('/auth/register', 'POST', {
+                username: document.getElementById('username').value.trim(),
+                email: document.getElementById('email').value.trim(),
+                password: document.getElementById('password').value,
+                role: document.getElementById('role').value
+            });
+            showToast('Account created! Please sign in.', 'success');
+            setTimeout(() => window.location.href = '../index.html', 1200);
+        } catch (err) {
+            showToast(err.message, 'error');
+            btn.classList.remove('btn-loading');
+            btn.disabled = false;
+        }
+    });
+</script>
+</body>
+</html>

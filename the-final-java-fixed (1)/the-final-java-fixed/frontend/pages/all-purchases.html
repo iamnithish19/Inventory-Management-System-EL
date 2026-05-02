@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>All Purchases — StockWise IMS</title>
+    <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+<div class="app-layout">
+    <main class="main-content">
+        <div class="page-header">
+            <div class="page-header-left">
+                <div class="page-title">All Purchases</div>
+                <div class="page-subtitle">Complete purchase record across all customers</div>
+            </div>
+        </div>
+        <div class="page-body">
+            <div class="stats-grid" id="summaryGrid"></div>
+            <div class="search-bar">
+                <input type="text" id="searchInput" placeholder="Search by product or customer…" style="max-width:320px">
+            </div>
+            <div id="historyContainer"><div class="spinner"></div></div>
+        </div>
+    </main>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+requireAuth(['OWNER', 'ADMIN']);
+buildSidebar('all-purchases');
+
+let allPurchases = [];
+
+async function loadAll() {
+    try {
+        allPurchases = await apiRequest('/purchases/history/all');
+        renderSummary(allPurchases);
+        renderTable(allPurchases);
+    } catch(err) {
+        showToast('Failed to load purchases', 'error');
+    }
+}
+
+function renderSummary(data) {
+    const revenue = data.reduce((s, d) => s + d.totalPrice, 0);
+    const uniqueCustomers = new Set(data.map(d => d.username)).size;
+    const totalItems = data.reduce((s, d) => s + d.quantity, 0);
+    document.getElementById('summaryGrid').innerHTML = `
+        <div class="stat-card">
+            <div class="stat-label">Total Orders</div>
+            <div class="stat-value" style="color:var(--accent)">${data.length}</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Total Revenue</div>
+            <div class="stat-value" style="color:var(--success)">${formatCurrency(revenue)}</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Unique Customers</div>
+            <div class="stat-value" style="color:var(--info)">${uniqueCustomers}</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Items Sold</div>
+            <div class="stat-value" style="color:var(--warning)">${totalItems}</div>
+        </div>
+    `;
+}
+
+function renderTable(data) {
+    const c = document.getElementById('historyContainer');
+    if (!data.length) {
+        c.innerHTML = `<div class="empty-state"><div class="icon">📊</div><h3>No purchases yet</h3></div>`;
+        return;
+    }
+    c.innerHTML = `<div class="table-wrap"><table>
+        <thead><tr><th>Order #</th><th>Customer</th><th>Product</th><th>Category</th><th>Qty</th><th>Unit Price</th><th>Total</th><th>Date</th></tr></thead>
+        <tbody>${data.map(h => `<tr>
+            <td style="font-family:var(--font-mono);color:var(--text-muted)">#${h.id}</td>
+            <td>
+                <div style="display:flex;align-items:center;gap:.5rem">
+                    <div style="width:28px;height:28px;background:var(--info);border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:.75rem;color:#fff;flex-shrink:0">${h.username[0].toUpperCase()}</div>
+                    <span style="font-weight:500">${h.username}</span>
+                </div>
+            </td>
+            <td style="font-weight:600">${h.productName}</td>
+            <td><span class="badge badge-success">${h.category}</span></td>
+            <td style="font-family:var(--font-mono)">${h.quantity}</td>
+            <td style="font-family:var(--font-mono)">${formatCurrency(h.pricePerUnit)}</td>
+            <td style="font-family:var(--font-mono);font-weight:700;color:var(--success)">${formatCurrency(h.totalPrice)}</td>
+            <td style="color:var(--text-secondary);font-size:.8rem">${formatDate(h.purchasedAt)}</td>
+        </tr>`).join('')}</tbody>
+    </table></div>`;
+}
+
+document.getElementById('searchInput').addEventListener('input', (e) => {
+    const q = e.target.value.toLowerCase();
+    renderTable(allPurchases.filter(h =>
+        h.productName.toLowerCase().includes(q) ||
+        h.username.toLowerCase().includes(q) ||
+        h.category.toLowerCase().includes(q)
+    ));
+});
+
+loadAll();
+</script>
+</body>
+</html>

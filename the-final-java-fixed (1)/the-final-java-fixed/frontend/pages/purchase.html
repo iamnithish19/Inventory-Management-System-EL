@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Buy Products — StockWise IMS</title>
+    <link rel="stylesheet" href="../css/styles.css">
+    <style>
+        .shop-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1.5rem; }
+        .shop-card {
+            background: var(--bg-card); border: 1px solid var(--border);
+            border-radius: var(--radius-lg);
+            display: flex; flex-direction: column;
+            transition: border-color .2s, transform .15s, box-shadow .2s;
+            overflow: hidden;
+        }
+        .shop-card:hover { border-color: var(--border-focus); transform: translateY(-4px); box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05); }
+        .shop-card.out { opacity: 0.65; pointer-events: none; }
+        .shop-image { width: 100%; height: 220px; object-fit: cover; border-bottom: 1px solid var(--border); background-color: var(--bg-body); transition: transform 0.3s ease; }
+        .shop-image-container { overflow: hidden; position: relative; }
+        .shop-card:hover .shop-image { transform: scale(1.05); }
+        .shop-card-content { padding: 1.25rem; display: flex; flex-direction: column; gap: .6rem; flex: 1; }
+        .shop-name { font-weight: 700; font-size: 1.1rem; }
+        .shop-cat  { font-size: .72rem; text-transform: uppercase; letter-spacing: .07em; color: var(--text-muted); font-weight: 600; }
+        .shop-desc { font-size: .85rem; color: var(--text-secondary); flex: 1; line-height: 1.4; }
+        .shop-price { font-size: 1.4rem; font-weight: 800; font-family: var(--font-mono); color: var(--accent); margin-top: 0.5rem; }
+        .shop-stock { font-size: .78rem; color: var(--text-secondary); }
+        .qty-row { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; }
+        .qty-input { width: 70px; text-align: center; padding: .5rem; margin: 0; font-weight: 600; }
+        .bill-success {
+            background: rgba(16,185,129,.08); border: 1px solid rgba(16,185,129,.25);
+            border-radius: var(--radius-lg); padding: 1.5rem;
+        }
+    </style>
+</head>
+<body>
+<div class="app-layout">
+    <main class="main-content">
+        <div class="page-header">
+            <div class="page-header-left">
+                <div class="page-title">Shop</div>
+                <div class="page-subtitle">Browse and purchase products</div>
+            </div>
+        </div>
+        <div class="page-body">
+            <div id="billSection" style="display:none;margin-bottom:1.5rem"></div>
+            <div class="search-bar">
+                <input type="text" id="searchInput" placeholder="Search products…" style="max-width:280px">
+                <select id="categoryFilter" style="width:auto;margin:0">
+                    <option value="">All Categories</option>
+                </select>
+            </div>
+            <div id="shopContainer"><div class="spinner"></div></div>
+        </div>
+    </main>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+requireAuth(['CUSTOMER']);
+buildSidebar('purchase');
+
+let products = [];
+
+async function loadProducts() {
+    try {
+        products = await apiRequest('/products');
+        renderShop(products);
+        populateCategories(products);
+    } catch(err) {
+        showToast('Failed to load products', 'error');
+    }
+}
+
+function populateCategories(prods) {
+    const cats = [...new Set(prods.map(p => p.category))].sort();
+    const sel = document.getElementById('categoryFilter');
+    cats.forEach(c => {
+        const o = document.createElement('option'); o.value = c; o.textContent = c;
+        sel.appendChild(o);
+    });
+}
+
+function renderShop(prods) {
+    const c = document.getElementById('shopContainer');
+    if (!prods.length) {
+        c.innerHTML = `<div class="empty-state"><div class="icon">🛒</div><h3>No products available</h3></div>`;
+        return;
+    }
+    c.innerHTML = `<div class="shop-grid">${prods.map(p => `
+        <div class="shop-card ${p.stock === 0 ? 'out' : ''}">
+            <div class="shop-image-container">
+                <img src="${p.imageUrl || 'https://images.unsplash.com/photo-1563453392212-326f5e854473?auto=format&fit=crop&w=600&q=80'}" alt="${p.name}" class="shop-image" onerror="this.src='https://images.unsplash.com/photo-1563453392212-326f5e854473?auto=format&fit=crop&w=600&q=80'">
+            </div>
+            <div class="shop-card-content">
+                <div class="shop-cat">${p.category}</div>
+                <div class="shop-name">${p.name}</div>
+                <div class="shop-desc">${p.description}</div>
+                <div class="shop-price">${formatCurrency(p.price)}</div>
+                <div class="shop-stock">${p.stock === 0 ? '✕ Out of stock' : `${p.stock} units available`}</div>
+                ${p.stock > 0 ? `
+                <div class="qty-row">
+                    <input type="number" class="qty-input" id="qty-${p.id}" value="1" min="1" max="${p.stock}">
+                    <button class="btn btn-primary btn-sm" style="flex:1" onclick="buyProduct(${p.id})">Buy Now</button>
+                </div>` : `<div class="badge badge-low" style="align-self: flex-start; margin-top: 0.5rem;">Out of Stock</div>`}
+            </div>
+        </div>`).join('')}</div>`;
+}
+
+async function buyProduct(productId) {
+    const qtyInput = document.getElementById(`qty-${productId}`);
+    const quantity = parseInt(qtyInput.value);
+    if (!quantity || quantity < 1) {
+        showToast('Please enter a valid quantity', 'error');
+        return;
+    }
+    try {
+        const result = await apiRequest('/purchases/buy', 'POST', { productId, quantity });
+        showBill(result);
+        loadProducts(); // refresh stock
+    } catch(err) {
+        showToast(err.message, 'error');
+    }
+}
+
+function showBill(purchase) {
+    const billSection = document.getElementById('billSection');
+    billSection.style.display = 'block';
+    billSection.innerHTML = `
+        <div class="bill-success">
+            <div style="display:flex;align-items:center;gap:.75rem;margin-bottom:1rem">
+                <span style="font-size:1.5rem">🎉</span>
+                <div>
+                    <div style="font-weight:700;font-size:1.05rem;color:var(--success)">Purchase Successful!</div>
+                    <div style="font-size:.8rem;color:var(--text-secondary)">Order #${purchase.id} · ${purchase.purchasedAt}</div>
+                </div>
+            </div>
+            <div class="bill-receipt">
+                <div class="bill-header">
+                    <div style="font-size:.7rem;letter-spacing:.1em;color:var(--text-muted)">STOCKWISE IMS</div>
+                    <div style="font-size:.65rem;color:var(--text-muted);margin-top:.25rem">Official Purchase Receipt</div>
+                </div>
+                <div class="bill-row"><span>${purchase.productName}</span><span>${formatCurrency(purchase.pricePerUnit)} × ${purchase.quantity}</span></div>
+                <div class="bill-row"><span style="color:var(--text-muted)">Category</span><span>${purchase.category}</span></div>
+                <div class="bill-row bill-total"><span>TOTAL PAID</span><span style="color:var(--success)">${formatCurrency(purchase.totalPrice)}</span></div>
+            </div>
+            <button class="btn btn-secondary btn-sm" style="margin-top:1rem" onclick="document.getElementById('billSection').style.display='none'">Dismiss</button>
+        </div>`;
+    billSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+document.getElementById('searchInput').addEventListener('input', filter);
+document.getElementById('categoryFilter').addEventListener('change', filter);
+
+function filter() {
+    const q = document.getElementById('searchInput').value.toLowerCase();
+    const cat = document.getElementById('categoryFilter').value;
+    renderShop(products.filter(p =>
+        (!q || p.name.toLowerCase().includes(q) || p.description.toLowerCase().includes(q)) &&
+        (!cat || p.category === cat)
+    ));
+}
+
+loadProducts();
+</script>
+</body>
+</html>

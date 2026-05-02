@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard — StockWise IMS</title>
+    <link rel="stylesheet" href="../css/styles.css">
+</head>
+<body>
+<div class="app-layout">
+    <!-- sidebar injected by JS -->
+    <main class="main-content">
+        <div class="page-header">
+            <div class="page-header-left">
+                <div class="page-title" id="welcomeTitle">Dashboard</div>
+                <div class="page-subtitle" id="welcomeSub">Loading your workspace…</div>
+            </div>
+        </div>
+        <div class="page-body">
+            <div class="stats-grid" id="statsGrid">
+                <div class="stat-card">
+                    <div class="stat-label">Loading…</div>
+                    <div class="spinner" style="width:24px;height:24px;margin:0"></div>
+                </div>
+            </div>
+            <div id="quickActions"></div>
+        </div>
+    </main>
+</div>
+
+<script src="../js/api.js"></script>
+<script src="../js/sidebar.js"></script>
+<script>
+requireAuth();
+const user = getUser();
+buildSidebar('dashboard');
+
+document.getElementById('welcomeTitle').textContent = `Hello, ${user.username} 👋`;
+document.getElementById('welcomeSub').textContent = `You are signed in as ${user.role.charAt(0) + user.role.slice(1).toLowerCase()}`;
+
+async function loadDashboard() {
+    try {
+        const products = await apiRequest('/products');
+        const inStock = products.filter(p => p.stock > 0).length;
+        const lowStock = products.filter(p => p.stock > 0 && p.stock <= 10).length;
+        const outOfStock = products.filter(p => p.stock === 0).length;
+        const totalValue = products.reduce((s, p) => s + p.price * p.stock, 0);
+
+        const statsGrid = document.getElementById('statsGrid');
+        statsGrid.innerHTML = '';
+
+        const stats = [
+            { label: 'Total Products', value: products.length, change: 'Items in catalog', color: 'var(--accent)' },
+            { label: 'In Stock', value: inStock, change: 'Available to sell', color: 'var(--success)' },
+            { label: 'Low Stock', value: lowStock, change: '≤ 10 units remaining', color: 'var(--warning)' },
+            { label: 'Out of Stock', value: outOfStock, change: 'Needs restocking', color: 'var(--error)' },
+        ];
+
+        if (['OWNER','ADMIN'].includes(user.role)) {
+            stats.push({ label: 'Inventory Value', value: formatCurrency(totalValue), change: 'Total stock value', color: 'var(--info)' });
+        }
+
+        stats.forEach(s => {
+            const card = document.createElement('div');
+            card.className = 'stat-card';
+            card.innerHTML = `
+                <div class="stat-label">${s.label}</div>
+                <div class="stat-value" style="color:${s.color}">${s.value}</div>
+                <div class="stat-change">${s.change}</div>
+            `;
+            statsGrid.appendChild(card);
+        });
+
+        // Quick actions
+        const roleActions = {
+            OWNER: [
+                { label: '+ Add Product', href: 'add-product.html', cls: 'btn-primary' },
+                { label: '↕ Update Stock', href: 'update-stock.html', cls: 'btn-secondary' },
+                { label: '📊 All Purchases', href: 'all-purchases.html', cls: 'btn-secondary' },
+                { label: '📦 View Products', href: 'products.html', cls: 'btn-secondary' },
+                { label: '📥 Export Excel', onclick: 'exportProductsToExcel()', cls: 'btn-secondary' }
+            ],
+            ADMIN: [
+                { label: '+ Add Product', href: 'add-product.html', cls: 'btn-primary' },
+                { label: '↕ Update Stock', href: 'update-stock.html', cls: 'btn-secondary' },
+                { label: '📊 All Purchases', href: 'all-purchases.html', cls: 'btn-secondary' },
+                { label: '📥 Export Excel', onclick: 'exportProductsToExcel()', cls: 'btn-secondary' }
+            ],
+            SHOPKEEPER: [
+                { label: '↕ Update Stock', href: 'update-stock.html', cls: 'btn-primary' },
+                { label: '📦 View Products', href: 'products.html', cls: 'btn-secondary' },
+            ],
+            CUSTOMER: [
+                { label: '🛒 Browse & Buy', href: 'purchase.html', cls: 'btn-primary' },
+                { label: '📋 My Purchases', href: 'purchase-history.html', cls: 'btn-secondary' },
+            ],
+        };
+
+        const actions = roleActions[user.role] || [];
+        document.getElementById('quickActions').innerHTML = `
+            <h3 style="margin-bottom:1rem;color:var(--text-secondary);font-size:.8rem;text-transform:uppercase;letter-spacing:.07em;">Quick Actions</h3>
+            <div style="display:flex;flex-wrap:wrap;gap:.75rem;">
+                ${actions.map(a => a.href ? `<a href="${a.href}" class="btn ${a.cls}">${a.label}</a>` : `<button onclick="${a.onclick}" class="btn ${a.cls}">${a.label}</button>`).join('')}
+            </div>
+
+            ${lowStock > 0 && user.role !== 'CUSTOMER' ? `
+            <div style="margin-top:1.5rem;background:rgba(249,115,22,.08);border:1px solid rgba(249,115,22,.25);border-radius:var(--radius);padding:1rem 1.25rem;display:flex;align-items:center;gap:.75rem;">
+                <span style="font-size:1.3rem;">⚠️</span>
+                <div>
+                    <div style="font-weight:600;color:var(--warning);">${lowStock} product${lowStock > 1 ? 's' : ''} running low on stock</div>
+                    <div style="font-size:.8rem;color:var(--text-secondary);margin-top:.15rem;">Consider restocking soon to avoid stockouts.</div>
+                </div>
+            </div>` : ''}
+        `;
+
+    } catch (err) {
+        showToast('Failed to load dashboard data', 'error');
+    }
+}
+
+window.exportProductsToExcel = async function() {
+    try {
+        const products = await apiRequest('/products');
+        if (!products || products.length === 0) {
+            showToast('No products to export', 'error');
+            return;
+        }
+
+        let csvContent = "ID,Name,Category,Price,Stock,Description\n";
+        products.forEach(p => {
+            const row = [
+                p.id,
+                `"${(p.name || '').replace(/"/g, '""')}"`,
+                `"${(p.category || '').replace(/"/g, '""')}"`,
+                p.price,
+                p.stock,
+                `"${(p.description || '').replace(/"/g, '""')}"`
+            ];
+            csvContent += row.join(",") + "\n";
+        });
+
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        const url = URL.createObjectURL(blob);
+        link.setAttribute("href", url);
+        link.setAttribute("download", "product_summary.csv");
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        
+        showToast('Export successful', 'success');
+    } catch(err) {
+        showToast('Export failed', 'error');
+    }
+};
+
+loadDashboard();
+</script>
+</body>
+</html>
